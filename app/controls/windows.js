@@ -65,7 +65,7 @@ public sealed class ActiveWindow {
   readonly CacheRequest cache = new CacheRequest();
   readonly TreeWalker walker = TreeWalker.ControlViewWalker;
   readonly Stopwatch timer = Stopwatch.StartNew();
-  int remaining = 512;
+  int remaining = 1024;
   AutomationElement target;
 
   static string Identity(AutomationElement element, string prefix) {
@@ -352,7 +352,7 @@ public sealed class ActiveWindow {
   }
 
   void Visit(AutomationElement parent, int depth) {
-    if (depth >= 32 || Done()) return;
+    if (depth >= 40 || Done()) return;
     var node = walker.GetFirstChild(parent, cache);
     while (node != null && !Done()) {
       remaining--;

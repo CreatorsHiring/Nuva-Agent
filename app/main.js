@@ -194,6 +194,9 @@ function showPlan(value) {
 }
 const layouts = new Layouts();
 const { TaskFiles, windowsChooser, gmailURL } = require("./task-files");
+const { fetchPage } = require("./web-context");
+const { GuideState } = require("./guide-state");
+const guide = new GuideState();
 const taskFiles = new TaskFiles((name) => app.getPath(name));
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
@@ -1576,6 +1579,14 @@ function doing({ action, text }) {
   if (action === "gmail_compose") return "Opening Gmail";
   if (action === "select_file") return "Selecting file";
   if (action === "close_tab") return "Closing browser tab";
+  if (action === "fetch_page") {
+    try {
+      return "Reading " + new URL(text).hostname;
+    } catch {
+      return "Reading webpage";
+    }
+  }
+  if (action === "show_guide") return "Updating on-screen guide";
   if (action === "new_tab") return "Opening a browser tab";
   if (action === "browser_reload") return "Checking the browser Reload button";
   if (action === "minimize_all") return "Minimizing app windows";
@@ -2541,6 +2552,40 @@ async function execute(steps, localOnly, resolveStep, expectedWindow) {
         if (guard.unverified) break;
         continue;
       }
+      if (a === "fetch_page") {
+        status(doing(s));
+        let host = s.text;
+        try {
+          host = new URL(s.text).hostname;
+        } catch {}
+        rememberAction("Read webpage " + host);
+        try {
+          const context = await fetchPage(s.text, { signal });
+          result = result ? `${result}\n\n---\n\n${context}` : context;
+          stepNote("Read · " + host);
+        } catch (error) {
+          if (token !== epoch || signal.aborted) throw error;
+          const note = `Could not fetch ${s.text}: ${error.message}. Fall back to scrolling and exploring the open browser page.`;
+          result = result ? `${result}\n\n---\n\n${note}` : note;
+        }
+        continue;
+      }
+      if (a === "show_guide") {
+        status(doing(s));
+        try {
+          const outcome = guide.apply(s.text);
+          syncGuide(outcome.snapshot);
+          result = result
+            ? `${result}\n${outcome.summary}`
+            : outcome.summary;
+          stepNote(outcome.cleared ? "Guide closed" : "Guide updated");
+        } catch (error) {
+          if (token !== epoch || signal.aborted) throw error;
+          const note = `Could not update guide: ${error.message}`;
+          result = result ? `${result}\n${note}` : note;
+        }
+        continue;
+      }
       if (["label", "box", "line"].includes(a)) {
         mark(s);
         continue;
@@ -3388,8 +3433,16 @@ function connect(voiceSession = false) {
         includeDesktop ? desktop().describe() : "",
         guard.observe(frame, names),
       ]);
-      if (!includeDesktop || !config.shareDesktop) return controls;
-      return [journal.describe(), windows, controls, memory.describe()]
+      const activeGuide = guide.describe();
+      if (!includeDesktop || !config.shareDesktop)
+        return [activeGuide, controls].filter(Boolean).join("\n");
+      return [
+        activeGuide,
+        journal.describe(),
+        windows,
+        controls,
+        memory.describe(),
+      ]
         .filter(Boolean)
         .join("\n");
     },
@@ -4276,7 +4329,107 @@ function windowFor(file, options) {
   win.loadFile(path.join(__dirname, file + ".html"));
   return win;
 }
+let guideWin = null;
+const GUIDE_WIDTH = 360;
+const GUIDE_MARGIN = 16;
+const GUIDE_TOP_OFFSET = 92;
+const fromGuide = (event) =>
+  !!(
+    guideWin &&
+    !guideWin.isDestroyed() &&
+    event.sender === guideWin.webContents &&
+    event.senderFrame === guideWin.webContents.mainFrame
+  );
+function guideBounds(height = 240) {
+  const area = primary().workArea;
+  const maxH = Math.max(180, area.height - GUIDE_TOP_OFFSET - GUIDE_MARGIN);
+  const h = Math.min(Math.max(120, Math.round(height || 240)), maxH);
+  const w = Math.min(GUIDE_WIDTH, Math.max(260, area.width - GUIDE_MARGIN * 2));
+  return {
+    x: Math.round(area.x + area.width - w - GUIDE_MARGIN),
+    y: Math.round(area.y + GUIDE_TOP_OFFSET),
+    width: w,
+    height: h,
+  };
+}
+function ensureGuide() {
+  if (guideWin && !guideWin.isDestroyed()) return guideWin;
+  guideWin = new BrowserWindow({
+    ...guideBounds(240),
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    focusable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    alwaysOnTop: true,
+    backgroundColor: "#00000000",
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, "guide-preload.js"),
+    },
+  });
+  guideWin.setAlwaysOnTop(true, "screen-saver");
+  guideWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  guideWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  guideWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  guideWin.webContents.on("did-fail-load", (_e, code, desc) => {
+    console.warn("Guide panel failed to load:", code, desc);
+  });
+  guideWin.loadFile(path.join(__dirname, "guide.html"));
+  guideWin.on("closed", () => {
+    guideWin = null;
+  });
+  return guideWin;
+}
+function hideGuide() {
+  if (guideWin && !guideWin.isDestroyed()) {
+    guideWin.webContents.send("guide:state", null);
+    guideWin.hide();
+  }
+}
+function syncGuide(snapshot) {
+  if (!snapshot) return hideGuide();
+  const win = ensureGuide();
+  const send = () => {
+    if (win.isDestroyed()) return;
+    const latest = guide.snapshot();
+    if (!latest) return hideGuide();
+    win.setBounds(guideBounds(win.getBounds().height));
+    win.webContents.send("guide:state", latest);
+    if (!win.isVisible()) win.showInactive();
+    win.moveTop();
+  };
+  if (!win.webContents.isLoading()) send();
+  else win.webContents.once("did-finish-load", send);
+}
+ipcMain.handle("guide:get", (event) => {
+  if (!fromGuide(event)) return null;
+  return guide.snapshot();
+});
+ipcMain.on("guide:dismiss", (event) => {
+  if (!fromGuide(event)) return;
+  guide.clear();
+  hideGuide();
+});
+ipcMain.on("guide:copy", (event, text) => {
+  if (!fromGuide(event) || typeof text !== "string" || !text) return;
+  const snap = guide.snapshot();
+  if (!snap || !snap.steps.some((step) => step.command === text)) return;
+  clipboard.writeText(text);
+});
+ipcMain.on("guide:resize", (event, height) => {
+  if (!fromGuide(event) || !Number.isFinite(height)) return;
+  guideWin.setBounds(guideBounds(height));
+});
 function cleanup() {
+  hideGuide();
+  if (guideWin && !guideWin.isDestroyed()) guideWin.destroy();
+  guideWin = null;
   studio.close();
   stopSpaceWatch?.();
   dropChain();

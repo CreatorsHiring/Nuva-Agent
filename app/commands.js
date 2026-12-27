@@ -451,6 +451,8 @@ class LocalCommands {
 }
 const actions = [
   "close_tab",
+  "fetch_page",
+  "show_guide",
   ...windows.operations,
   ...fileActions,
   "open",
@@ -500,7 +502,7 @@ const tool = {
             text: {
               type: "string",
               description:
-                "For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For chrome_profile give the 1-based profile number (e.g. 4 for the 4th profile in Chrome's picker) or profile name (e.g. Lucky). For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (" +
+                'For show_guide pass JSON {"title":"...","prompt":"...","steps":[{"title":"...","command":"...","detail":"...","status":"pending|active|done|skipped|failed"}]}, a partial step update {"update":{"step":1,"status":"done","detail":"..."},"prompt":"..."}, or "clear" to close. For fetch_page give a public http/https URL to fetch and preprocess (HTML, links, code snippets, and SPA scripts). For close_tab use current, others, right, left, all, last, index:2, count:3 or title:YouTube. For chrome_profile give the 1-based profile number (e.g. 4 for the 4th profile in Chrome\'s picker) or profile name (e.g. Lucky). For focus give words of a title from the open windows list. On Windows, open accepts exact installed Start menu names. For window commands use active for this window on Windows, or the requested app name, e.g. paint, androidstudio, or (' +
                 Object.keys(windows.apps).join(", ") +
                 "). For save_screenshot omit text or use desktop, documents, downloads, pictures or choose. For select_file give a basename or omit it for a picker. For gmail_compose provide one email address. Omit text for attach_file. Otherwise literal typing, label, shortcut or app name: " +
                 appNames.join(", "),
@@ -548,6 +550,14 @@ function validate(steps) {
     if (!s || !actions.includes(s.action)) throw Error("Unsupported action");
     const { action: a, x, y, w, h } = s;
     if (a === "close_tab") validateTab(s);
+    if (a === "fetch_page") {
+      const { validateUrl } = require("./web-context");
+      s.text = validateUrl(s.text).href;
+    }
+    if (a === "show_guide") {
+      const { parseGuidePayload } = require("./guide-state");
+      parseGuidePayload(s.text);
+    }
     if (fileActions.includes(a)) validateFile(s);
     if (windows.operations.includes(a)) {
       const target = windows.windowTarget(

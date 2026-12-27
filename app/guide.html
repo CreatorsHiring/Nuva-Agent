@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
+    <title>Nuva Guide</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="guide.css" />
+  </head>
+  <body>
+    <aside id="card" class="card" aria-live="polite" hidden>
+      <header class="head">
+        <div class="head-left">
+          <span id="dot" class="dot" aria-hidden="true"></span>
+          <h1 id="title" class="title"></h1>
+        </div>
+        <div class="head-right">
+          <span id="progress" class="badge"></span>
+          <button
+            id="close"
+            class="icon-btn"
+            type="button"
+            title="Dismiss guide"
+            aria-label="Dismiss guide"
+          >
+            ×
+          </button>
+        </div>
+      </header>
+      <div class="track" aria-hidden="true">
+        <div id="bar" class="track-fill"></div>
+      </div>
+      <ol id="steps" class="steps"></ol>
+      <footer id="footer" class="footer" hidden>
+        <span class="prompt-label">Next</span>
+        <p id="prompt" class="prompt"></p>
+      </footer>
+    </aside>
+    <script src="guide.js"></script>
+  </body>
+</html>

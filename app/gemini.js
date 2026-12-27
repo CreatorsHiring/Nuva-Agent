@@ -1054,7 +1054,11 @@ class Gemini {
         )
       )
         return decline("Which window should I move, and to which side?");
-      if (!/^Unsupported (app|shortcut|window target)$/.test(error.message))
+      if (
+        !/^(?:Unsupported (?:app|shortcut|window target)|Invalid URL|Invalid guide payload|No active guide|Only http and https URLs are supported\.|Private or local addresses are not allowed\.|URLs with credentials are not allowed\.)/.test(
+          error.message,
+        )
+      )
         throw error;
       if (error.message === "Unsupported window target")
         return decline(
@@ -1248,7 +1252,15 @@ class Gemini {
         if (
           !skip &&
           input.some(
-            (step) => !["wait", "label", "box", "line"].includes(step.action),
+            (step) =>
+              ![
+                "wait",
+                "label",
+                "box",
+                "line",
+                "fetch_page",
+                "show_guide",
+              ].includes(step.action),
           )
         ) {
           turn.attempted = true;

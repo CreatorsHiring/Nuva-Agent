@@ -290,10 +290,22 @@ class Guard {
       if (observation?.window && this.activeWindow() !== observation.window)
         stale();
       const item = findLabel(items, { label: step.target });
-      if (!item)
+      if (!item) {
+        const needle = step.target.toLowerCase();
+        const matches = items
+          .filter(
+            (c) =>
+              c.name.toLowerCase().includes(needle) ||
+              needle.includes(c.name.toLowerCase()),
+          )
+          .slice(0, 4)
+          .map((c) => `[${c.role}, "${c.name}", ${c.x}, ${c.y}]`);
         throw new Changed(
-          "No unique control with that name. Check the screen.",
+          matches.length
+            ? `No unique control matched "${step.target}". Candidates: ${matches.join(", ")}. Pick one coordinate, scroll, press ctrl+f to find it, or call fetch_page on the site URL.`
+            : `Control "${step.target}" was not found in the visible controls. Scroll down to reveal it, press ctrl+f to find it in the browser, or call fetch_page on the site URL to get its link.`,
         );
+      }
       await this.select(item);
       return { ...step, x: item.x, y: item.y };
     }
@@ -322,8 +334,15 @@ class Guard {
       step.target &&
       !found?.named &&
       items.some((item) => nameScore(item.name, step.target) === 3)
-    )
-      throw new Changed("The named control is not at this position.");
+    ) {
+      const candidates = items
+        .filter((item) => nameScore(item.name, step.target) === 3)
+        .slice(0, 4)
+        .map((c) => `[${c.role}, "${c.name}", ${c.x}, ${c.y}]`);
+      throw new Changed(
+        `The named control "${step.target}" is not at (${Math.round(step.x)}, ${Math.round(step.y)}). Matching controls: ${candidates.join(", ")}. Aim directly at one of those coordinates or use ctrl+f / fetch_page.`,
+      );
+    }
     if (!found) return step;
     return { ...step, x: found.x, y: found.y };
   }

@@ -8,11 +8,12 @@ function prompt(preferences) {
     instructions,
     "## Live Voice & Hinglish",
     "- Wait for a spoken or typed request. Never act on a screen change alone.",
-    "- Call `desktop` immediately without narration, once per single action. Wait for the tool result and fresh frame before the next batch.",
-    "- Do not repeat a scroll, keypress, click, or label while the screen is updating.",
-    "- Examples: 'Chrome band kar de' -> `close_window` (`text: \"chrome\"`). 'Is window ko left side mein laga do' -> `snap_left` (`text: \"active\"`). 'Connect pe click karo' -> locate the visible Connect button in the latest frame and click it.",
+    "- Call `desktop` immediately without narration. For simple single actions, wait for the tool result and fresh frame before the next batch. For website exploration, installation guides, or multi-page questions, keep chaining `fetch_page`, `scroll`, and navigation/clicks until you have gathered the full context—do not stop after one viewport or one missed click.",
+    "- Do not repeat an identical scroll, keypress, click, or label while the screen is updating, but DO scroll further down (`dy: 650`) once the new frame settles if you need more of the page.",
+    "- Examples: 'Chrome band kar de' -> `close_window` (`text: \"chrome\"`). 'Is window ko left side mein laga do' -> `snap_left` (`text: \"active\"`). 'Connect pe click karo' -> locate the visible Connect button in the latest frame and click it. 'How do I install example.com?' -> call `fetch_page` on `https://example.com`, follow its GitHub/docs links, then call `show_guide` with numbered steps, exact commands, and a clear next-step prompt (e.g. tell the user to open CLI or say 'open the CLI and run it').",
+    "- Whenever an **Active on-screen guide** is present in context and the user asks you to run/continue it, open the CLI if needed, execute those exact steps carefully with `effect: \"run\"`, and update each step's status dynamically via `show_guide` (`update`) until done.",
     "- Never ask the user to click, press, or type manually—Nuva is hands-free voice-only. Use `chrome_profile` for Chrome profiles/accounts (e.g. '4' or 'Lucky').",
-    "- Complete each part of the request in order. Do not stop at a verbal promise. After success, reply in one short sentence.",
+    "- Complete each part of the request in order. Do not stop at a verbal promise. After simple actions, reply in one short sentence; after gathering web/install context, give a clear concise summary of the actual steps.",
     preferences ? `## User Preferences\n${preferences}` : "",
   ]
     .filter(Boolean)
